@@ -521,6 +521,13 @@ defmodule Craft.Consensus do
     :keep_state_and_data
   end
 
+  # messages from a previous term should not be appliesd
+  def follower(:cast, %AppendEntries{term: term} = append_entries, %State{current_term: current_term} = data) when term < current_term do
+    Message.respond_append_entries(append_entries, false, data, nil)
+
+    :keep_state_and_data
+  end
+
   # if we receive an AppendEntries message with a higher term, bump our term and process the message
   #
   # this would have been implemented as a `:postpone`, but :gen_statem doesn't process postpones for :repeat_state so we have to fake it
