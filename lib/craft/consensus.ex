@@ -492,6 +492,13 @@ defmodule Craft.Consensus do
 
   def follower(:state_timeout, :become_lonely, data), do: {:next_state, :lonely, data}
 
+  # ignore messages from earlier terms
+  def follower(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term < current_term do
+    Logger.debug("ignoring #{inspect msg.__struct__} message #{inspect msg}", logger_metadata(data, trace: {:ignored_msg, msg}))
+
+    :keep_state_and_data
+  end
+
   # we just installed this snapshot, the leader hasn't heard yet, ignore it.
   def follower(:cast, %InstallSnapshot{snapshot_transfer: s}, %State{incoming_snapshot_transfer: {_pid, s}}) do
     :keep_state_and_data
