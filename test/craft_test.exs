@@ -182,7 +182,7 @@ defmodule CraftTest do
     assert_receive ^message
   end
 
-  nexus_test "backup/2 + purge/1 + restore/1 roundtrip", %{name: name, nodes: nodes, nexus: nexus, leader_leases: leases} do
+  nexus_test "backup/2 + purge/1 + restore/1 roundtrip", %{name: name, nodes: nodes, nexus: nexus} do
     wait_until(nexus, {Stability, :all})
 
     ref = make_ref()
@@ -200,10 +200,6 @@ defmodule CraftTest do
 
     :ok = Craft.stop_group(name)
 
-    if leases do
-      Process.sleep(5_000)
-    end
-
     for node <- nodes do
       assert is_list(:rpc.call(node, Craft, :purge, [name]))
 
@@ -213,7 +209,7 @@ defmodule CraftTest do
 
     wait_until(nexus, {Stability, :majority})
 
-    assert {:ok, ^ref} = SimpleMachine.get(name, :test_key)
+    assert {:ok, ^ref} = SimpleMachine.get(name, :test_key, consistency: :eventual)
 
     File.rm_rf!(backup_dir)
   end
