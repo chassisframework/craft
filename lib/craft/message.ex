@@ -41,8 +41,9 @@ defmodule Craft.Message do
     |> send_message(to_node, state)
   end
 
-  def respond_install_snapshot(%InstallSnapshot{} = install_snapshot, success, %State{state: :receiving_snapshot} = state) do
-    InstallSnapshot.Results.new(install_snapshot, success)
+  def respond_install_snapshot(%InstallSnapshot{} = install_snapshot, success, %State{} = state) do
+    state
+    |> InstallSnapshot.Results.new(install_snapshot, success)
     |> send_message(install_snapshot.leader_id, state)
   end
 

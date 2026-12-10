@@ -228,6 +228,9 @@ defmodule Craft.Consensus do
     :repeat_state_and_data
   end
 
+  # ignore messages from earlier terms
+  def lonely(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term < current_term, do: reject_old_term_message(msg, data)
+
   # if we receive a message with a higher term, bump our term and process the message
   #
   # this would have been implemented as a `:postpone`, but :gen_statem doesn't process postpones for :repeat_state so we have to fake it
@@ -352,6 +355,9 @@ defmodule Craft.Consensus do
 
     {:keep_state, data, []}
   end
+
+  # ignore messages from earlier terms
+  def receiving_snapshot(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term < current_term, do: reject_old_term_message(msg, data)
 
   def receiving_snapshot(:cast, %InstallSnapshot{snapshot_transfer: s} = install_snapshot, %State{incoming_snapshot_transfer: {_pid, s}} = data) do
     Logger.debug("ignoring #{inspect install_snapshot.__struct__} message", logger_metadata(data, trace: {:ignored_msg, install_snapshot}))
@@ -493,11 +499,7 @@ defmodule Craft.Consensus do
   def follower(:state_timeout, :become_lonely, data), do: {:next_state, :lonely, data}
 
   # ignore messages from earlier terms
-  def follower(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term < current_term do
-    Logger.debug("ignoring #{inspect msg.__struct__} message #{inspect msg}", logger_metadata(data, trace: {:ignored_msg, msg}))
-
-    :keep_state_and_data
-  end
+  def follower(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term < current_term, do: reject_old_term_message(msg, data)
 
   # we just installed this snapshot, the leader hasn't heard yet, ignore it.
   def follower(:cast, %InstallSnapshot{snapshot_transfer: s}, %State{incoming_snapshot_transfer: {_pid, s}}) do
@@ -749,11 +751,7 @@ defmodule Craft.Consensus do
   end
 
   # ignore messages from earlier terms
-  def candidate(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term < current_term do
-    Logger.debug("ignoring #{inspect msg.__struct__} message #{inspect msg}", logger_metadata(data, trace: {:ignored_msg, msg}))
-
-    :keep_state_and_data
-  end
+  def candidate(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term < current_term, do: reject_old_term_message(msg, data)
 
   # become follower if any message from a higher term arrives
   def candidate(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term > current_term, do: become_lonely(msg, data)
@@ -973,12 +971,8 @@ defmodule Craft.Consensus do
       end
   end
 
-  # ignore any messages from earlier terms
-  def leader(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term < current_term do
-    Logger.debug("ignoring #{inspect msg.__struct__} message #{inspect msg}", logger_metadata(data, trace: {:ignored_msg, msg}))
-
-    :keep_state_and_data
-  end
+  # ignore messages from earlier terms
+  def leader(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term < current_term, do: reject_old_term_message(msg, data)
 
   # become follower if any message from a higher term arrives
   def leader(:cast, %{term: term} = msg, %State{current_term: current_term} = data) when term > current_term, do: become_lonely(msg, data)
@@ -1137,6 +1131,26 @@ defmodule Craft.Consensus do
 
   def leader(type, msg, data) do
     Logger.debug("ignoring #{inspect type} message #{inspect msg}", logger_metadata(data, trace: {:ignored_msg, msg}))
+
+    :keep_state_and_data
+  end
+
+  defp reject_old_term_message(msg, data) do
+    Logger.debug("ignoring #{inspect msg.__struct__} message #{inspect msg}", logger_metadata(data, trace: {:ignored_msg, msg}))
+
+    case msg do
+      %AppendEntries{} = append_entries ->
+        Message.respond_append_entries(append_entries, false, data, nil)
+
+      %RequestVote{} = request_vote ->
+        Message.respond_vote(request_vote, false, data)
+
+      %InstallSnapshot{} = install_snapshot ->
+        Message.respond_install_snapshot(install_snapshot, false, data)
+
+      _ ->
+        :noop
+    end
 
     :keep_state_and_data
   end

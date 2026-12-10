@@ -37,16 +37,15 @@ defmodule Craft.Message.InstallSnapshot do
     alias Craft.Message.InstallSnapshot
 
     defstruct [
-      # if the leader is deposed during a snapshot transfer, we still want to hear
-      # about the results, so we can delete the snapshot if no other nodes are receiving it
-      # so we don't include the term here
+      :term,
       :from,
       :success,
       :latest_index
     ]
 
-    def new(%InstallSnapshot{} = install_snapshot, success) do
+    def new(state, %InstallSnapshot{} = install_snapshot, success) do
       %__MODULE__{
+        term: state.current_term,
         from: node(),
         success: success,
         latest_index: install_snapshot.log_index

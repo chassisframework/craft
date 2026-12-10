@@ -95,7 +95,7 @@ defmodule Craft.Message.AppendEntries do
     end
 
     def new(state, append_entries, success, _entry \\ nil)
-    def new(%State{state: :follower} = state, %AppendEntries{} = append_entries, _success = true, _entry) do
+    def new(%State{} = state, %AppendEntries{} = append_entries, _success = true, _entry) do
       %__MODULE__{
         term: state.current_term,
         from: node(),
@@ -107,7 +107,7 @@ defmodule Craft.Message.AppendEntries do
     end
 
     # we don't have an entry at the leader's index, send the latest index
-    def new(%State{state: :follower} = state, %AppendEntries{} = append_entries, _success = false, _entry = nil) do
+    def new(%State{} = state, %AppendEntries{} = append_entries, _success = false, _entry = nil) do
       %__MODULE__{
         term: state.current_term,
         from: node(),
@@ -119,7 +119,7 @@ defmodule Craft.Message.AppendEntries do
     end
 
     # we have the index, but it doesn't match the leader's term
-    def new(%State{state: :follower} = state, %AppendEntries{} = append_entries, _success = false, entry) do
+    def new(%State{} = state, %AppendEntries{} = append_entries, _success = false, entry) do
       %__MODULE__{
         term: state.current_term,
         from: node(),
