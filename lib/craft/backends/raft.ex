@@ -207,7 +207,7 @@ defmodule Craft.Raft do
       command_sent_reply =
         with_leader_redirect(name, fn node ->
           with {:error, error} <- Machine.call(name, node, {:command, {:machine_command, command, request_id}, {self(), request_id}}, timeout) do
-              {:error, error, %{request_id: request_id}}
+            {:error, error, %{request_id: request_id}}
           end
         end)
 

@@ -770,6 +770,9 @@ defmodule Craft.Consensus do
     {:next_state, :follower, data, [:postpone]}
   end
 
+  # ignore old pre-vote replies
+  def candidate(:cast, %RequestVote.Results{pre_vote: true}, _data), do: :keep_state_and_data
+
   def candidate(:cast, %RequestVote.Results{} = results, data) do
     if results.vote_granted do
       Logger.info("vote granted by #{results.from}", logger_metadata(data, trace: {:vote_received, granted?: results.vote_granted}))
@@ -931,7 +934,7 @@ defmodule Craft.Consensus do
   end
 
   def leader({:timeout, :check_quorum}, :check_quorum, data) do
-    if data.leader_state.quorum_status.latest_successful_round_sent_at < :erlang.monotonic_time(:millisecond) - checkquorum_interval() do
+    if !data.leader_state.quorum_status.latest_successful_round_sent_at or data.leader_state.quorum_status.latest_successful_round_sent_at < :erlang.monotonic_time(:millisecond) - checkquorum_interval() do
       Logger.info("unable to make quorum, stepping down.", logger_metadata(data, trace: {:check_quorum, :failed}))
 
       telemetry([:craft, :check_quorum, :failed], %{}, %{})
@@ -1035,8 +1038,14 @@ defmodule Craft.Consensus do
     {:next_state, :lonely, data, []}
   end
 
+  def leader({:timeout, :leadership_transfer_failed}, :self_removal, %State{leader_state: %LeaderState{leadership_transfer: %LeadershipTransfer{}}} = data) do
+    Logger.info("self-removal leadership transfer failed, stepping down", logger_metadata(data, trace: :leadership_transfer_failed))
+
+    {:next_state, :lonely, put_in(data.leader_state.leadership_transfer, nil)}
+  end
+
   def leader({:timeout, :leadership_transfer_failed}, :user_requested, %State{leader_state: %LeaderState{leadership_transfer: %LeadershipTransfer{from: {caller_pid, _ref} = id} = leadership_transfer}} = data) do
-    Logger.info("leadership transfer to #{inspect leadership_transfer.current_candidate} failed, resuming leadership", logger_metadata(data, trace: :leadership_transfer_failed))
+    Logger.info("leadership transfer to #{inspect leadership_transfer.candidate} failed, resuming leadership", logger_metadata(data, trace: :leadership_transfer_failed))
 
     send(caller_pid, {id, {:error, :leadership_transfer_failed}})
 
@@ -1087,7 +1096,7 @@ defmodule Craft.Consensus do
   end
 
   def leader({:call, from}, {:command, _command}, %State{leader_state: %LeaderState{leadership_transfer: %LeadershipTransfer{} = leadership_transfer}}) do
-    {:keep_state_and_data, [{:reply, from, {:error, {:leadership_transfer_in_progress, leadership_transfer.current_candidate}}}]}
+    {:keep_state_and_data, [{:reply, from, {:error, {:leadership_transfer_in_progress, leadership_transfer.candidate}}}]}
   end
 
   def leader({:call, from}, {:command, command}, %State{global_clock: global_clock} = data) when not is_nil(global_clock) do
@@ -1113,7 +1122,7 @@ defmodule Craft.Consensus do
   end
 
   def leader({:call, from}, _msg, %State{leader_state: %LeaderState{leadership_transfer: %LeadershipTransfer{} = leadership_transfer}}) do
-    {:keep_state_and_data, [{:reply, from, {:error, {:leadership_transfer_in_progress, leadership_transfer.current_candidate}}}]}
+    {:keep_state_and_data, [{:reply, from, {:error, {:leadership_transfer_in_progress, leadership_transfer.candidate}}}]}
   end
 
   def leader({:call, from}, :configuration, data) do

@@ -47,7 +47,7 @@ defmodule Craft.Message.AppendEntries do
 
     leadership_transfer =
       case state.leader_state.leadership_transfer do
-        %LeaderState.LeadershipTransfer{current_candidate: ^to_node} = transfer ->
+        %LeaderState.LeadershipTransfer{candidate: ^to_node} = transfer ->
           %LeadershipTransfer{
             from: transfer.from,
             latest_index: Persistence.latest_index(state.persistence),
@@ -140,7 +140,7 @@ defmodule Craft.Message.AppendEntries do
       prev_entry = Persistence.fetch(persistence, prev_index)
 
       case prev_entry do
-        %{term: ^term} ->
+        {:ok, %{term: ^term}} ->
           earliest_index_of_term(persistence, term, prev_index)
 
         _ ->

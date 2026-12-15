@@ -38,31 +38,18 @@ defmodule Craft.Consensus.State.LeaderState do
   defmodule LeadershipTransfer do
     defstruct [
       :from, # {pid, ref}, from Consensus.cast, for transmission to the new leader via AppendEntries
-      :current_candidate,
-      candidates: MapSet.new()
+      :candidate
     ]
 
     def new(transfer_to, from) do
-      %__MODULE__{current_candidate: transfer_to, from: from}
+      %__MODULE__{candidate: transfer_to, from: from}
     end
 
     def new(%State{} = state) do
       %__MODULE__{
-        candidates: state.members.voting_nodes,
+        candidate: Enum.random(state.members.voting_nodes),
         from: :internal
       }
-      |> next_transfer_candidate()
-    end
-
-    def next_transfer_candidate(%__MODULE__{} = leadership_transfer) do
-      if Enum.empty?(leadership_transfer.candidates) do
-        :error
-      else
-        candidate = Enum.random(leadership_transfer.candidates)
-        candidates = MapSet.delete(leadership_transfer.candidates, candidate)
-
-        %{leadership_transfer | current_candidate: candidate, candidates: candidates}
-      end
     end
   end
 
@@ -276,7 +263,7 @@ defmodule Craft.Consensus.State.LeaderState do
       {:ok, _} ->
         do_latest_index_for_term(persistence, term, index - 1)
 
-      nil ->
+      :error ->
         {:error, :needs_snapshot}
     end
   end
@@ -290,6 +277,20 @@ defmodule Craft.Consensus.State.LeaderState do
     snapshot_transfers = Map.put(state.leader_state.snapshot_transfers, for_node, {index, snapshot_transfer})
 
     put_in(state.leader_state.snapshot_transfers, snapshot_transfers)
+  end
+
+  def handle_install_snapshot_results(%State{} = state, %InstallSnapshot.Results{success: false} = results) do
+    snapshot_transfers = Map.delete(state.leader_state.snapshot_transfers, results.from)
+
+    leader_state =
+      %{
+        state.leader_state |
+        snapshot_transfers: snapshot_transfers,
+        match_indices: Map.put(state.leader_state.match_indices, results.from, Persistence.latest_index(state.persistence)),
+        next_indices: Map.put(state.leader_state.next_indices, results.from, 0)
+      }
+
+    %{state | leader_state: leader_state}
   end
 
   def handle_install_snapshot_results(%State{} = state, %InstallSnapshot.Results{success: true} = results) do
