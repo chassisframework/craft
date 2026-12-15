@@ -286,8 +286,8 @@ defmodule Craft.Consensus.State.LeaderState do
       %{
         state.leader_state |
         snapshot_transfers: snapshot_transfers,
-        match_indices: Map.put(state.leader_state.match_indices, results.from, Persistence.latest_index(state.persistence)),
-        next_indices: Map.put(state.leader_state.next_indices, results.from, 0)
+        match_indices: Map.put(state.leader_state.match_indices, results.from, 0),
+        next_indices: Map.put(state.leader_state.next_indices, results.from, Persistence.latest_index(state.persistence))
       }
 
     %{state | leader_state: leader_state}
