@@ -1072,7 +1072,7 @@ defmodule Craft.Machine do
   end
 
   defp do_idle_work(%State{mode: :write_optimized} = state) do
-    range_end = min(state.apply_up_to, state.last_applied + (Consensus.maximum_entries_per_heartbeat() / 10))
+    range_end = min(state.apply_up_to, state.last_applied + div(Consensus.maximum_entries_per_heartbeat(), 10))
     range = state.last_applied+1..range_end//1
 
     cond do
