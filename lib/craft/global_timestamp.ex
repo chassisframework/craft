@@ -22,7 +22,32 @@ defmodule Craft.GlobalTimestamp do
     }
   end
 
+  #
+  # |--------now----------|   |--------------least_expires_at--------------|
+  #            now latest ^   ^ lease earliest
+  #
+  # when now latest is less than the lease's earliest, it's safe for the current holder to serve
+  #
+  #
+  # |--------------least_expires_at--------------|   |--------now----------|
+  #                                 lease latest ^   ^ now earliest
+  #
+  # when now earliest is later than the lease's latest, the new holder can take over and start serving
+  #
+  # any time in between, when the two time window errors bounds overlap, it's not safe for either party to serve
+  #
   def time_until_lease_expires(global_clock, lease_expires_at) do
+    case now(global_clock) do
+      {:ok, %__MODULE__{latest: now_latest}} ->
+        # if the lease has already expired, report 0
+        {:ok, max(0, DateTime.diff(lease_expires_at.earliest, now_latest, :millisecond))}
+
+      _ ->
+        :error
+    end
+  end
+
+  def time_until_lease_takeover(global_clock, lease_expires_at) do
     case now(global_clock) do
       {:ok, %__MODULE__{earliest: now_earliest}} ->
         # if the lease has already expired, report 0

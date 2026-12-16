@@ -952,7 +952,7 @@ defmodule Craft.Consensus do
   def leader({:timeout, :takeover}, old_lease_expires_at, data) do
     # don't assume that because our lease wait-out event fired that the lease has expired,
     # our monotonic clock could be wrong, the user-provided clock source is the authority
-      case GlobalTimestamp.time_until_lease_expires(data.global_clock, old_lease_expires_at) do
+      case GlobalTimestamp.time_until_lease_takeover(data.global_clock, old_lease_expires_at) do
         {:ok, 0} ->
           Logger.info("taking over lease", logger_metadata(data, trace: :lease_takeover))
 
