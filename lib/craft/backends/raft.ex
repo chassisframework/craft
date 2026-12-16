@@ -330,7 +330,7 @@ defmodule Craft.Raft do
 
   defp do_leader_redirect(name, leader, members, func, previous_redirects \\ MapSet.new()) do
     case func.(leader) do
-      {:error, error} when error in [:unknown_leader, :nodedown] ->
+      {:error, error} when error in [:unknown_leader, {:erpc, :noconnection}] ->
         members = MapSet.delete(members, leader)
 
         if Enum.empty?(members) do

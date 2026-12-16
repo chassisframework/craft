@@ -10,7 +10,7 @@ defmodule Craft.RPC do
       :error, error ->
         {:error, error}
 
-      :exit, {:exception, {:timeout, _}} ->
+      :exit, {:exception, {:erpc, :timeout}} ->
         {:error, :timeout}
 
       kind, error ->
