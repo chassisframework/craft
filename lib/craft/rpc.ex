@@ -7,10 +7,13 @@ defmodule Craft.RPC do
     try do
       :erpc.call(node, m, f, a, timeout_or_opts)
     catch
+      :error, {:erpc, :timeout} ->
+        {:error, :timeout}
+
       :error, error ->
         {:error, error}
 
-      :exit, {:exception, {:erpc, :timeout}} ->
+      :exit, {:exception, {:timeout, _}} ->
         {:error, :timeout}
 
       kind, error ->

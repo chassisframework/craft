@@ -13,16 +13,26 @@ defmodule Craft.GlobalTimestamp.ClockBound do
 
   # all this silly indirection is just to make testing easier
   def now(read_fun \\ fn -> File.read(Application.get_env(:craft, :clock_bound_shm_path, @default_mem_path)) end, retries \\ 1_000) do
-    with {:ok, binary} <- read_fun.(),
-         {:retry, reason} <- do_now(binary) do
-      if retries > 0 do
-        now(read_fun, retries - 1)
-      else
-        {:error, reason}
-      end
-    else
+    with {:ok, first_read} <- read_fun.(),
+         {:ok, second_read} <- read_fun.() do
+      # read twice, to ensure that the segment wasn't undergoing a write during the first read (make sure the generation number doesn't change)
+      result =
+        if first_read == second_read do
+          do_now(first_read)
+        else
+          {:retry, :segment_undergoing_write}
+        end
+
+      case result do
+        {:retry, _reason} when retries > 0 ->
+          now(read_fun, retries - 1)
+
+        {:retry, reason} ->
+          {:error, reason}
+
       ok_or_error ->
         ok_or_error
+      end
     end
   end
 

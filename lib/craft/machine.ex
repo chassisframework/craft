@@ -308,9 +308,10 @@ defmodule Craft.Machine do
     client_query_results =
       state.client_query_results
       |> :gb_trees.to_list()
+      |> Enum.map(fn {_query_time, results} -> results end)
       |> List.flatten()
 
-    for {_query_executed_at, from, _result} <- client_query_results do
+    for {from, _result} <- client_query_results do
       GenServer.reply(from, response)
     end
 
