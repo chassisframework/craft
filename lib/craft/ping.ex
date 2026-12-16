@@ -131,7 +131,7 @@ defmodule Craft.Ping do
   # sadly, we can't trust the incoming identifier, since dgram sockets on linux rewrite it for their own mapping purposes, so we have to stick the id into our message
   defp handle_incoming(<< 0, 0, _checksum :: 16, _identifier :: 16, _seq_num :: 16, "$CRAFT_PING$", message :: bitstring >> = packet, received_at, state) do
     if checksum_matches?(packet) do
-      %{n: node, t: sent_at_ns, i: identifier} = :erlang.binary_to_term(message)
+      %{n: node, t: sent_at_ns, i: identifier} = :erlang.binary_to_term(message, [:safe])
       if identifier == state.identifier do
         rtt_ms = (received_at - sent_at_ns) / 1_000_000
 

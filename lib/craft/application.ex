@@ -15,8 +15,8 @@ defmodule Craft.Application do
       {Task.Supervisor, name: Craft.SnapshotServer.Supervisor},
       {DynamicSupervisor, [strategy: :one_for_one, name: Craft.Supervisor]},
       {Registry, keys: :unique, name: Craft.Registry},
-      {DynamicSupervisor, [strategy: :one_for_one, name: Craft.PingSupervisor]},
       Craft.MemberCache,
+      {DynamicSupervisor, [strategy: :one_for_one, name: Craft.PingSupervisor]},
       Craft.Sandbox.Manager
     ]
 
