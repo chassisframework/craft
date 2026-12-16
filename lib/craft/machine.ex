@@ -77,7 +77,7 @@ defmodule Craft.Machine do
       #
       # read-index queries are be a bit tricky with regards to safety, in order to guarantee linearizability, we can only execute the query when our
       # index is greater than or equal to the read-index that we got from the leader when the query began, but less than or equal to the last-applied
-      # index of the leader, even if they're committed. if we do, we enter into a three-way race condition betweeen the consensus apparatus and the
+      # index of the leader, even if they're committed. if we do, we enter into a three-way race condition between the consensus apparatus and the
       # machines on the leader and the follower: if we (the follower), receive a commit index faster than the machine on the leader (because it's bogged
       # down), we'll apply commands before the leader's machine does, which allows a follower read-index query to give a more recent answer than even a
       # lease read on the leader. so it's critical that we never respond to read-index queries that exceed the last-applied given to us by the leader,
@@ -305,7 +305,12 @@ defmodule Craft.Machine do
         {:error, {:not_leader, group_status.leader}}
       end
 
-    for {_query_executed_at, from, _result} <- :gb_trees.to_list(state.client_query_results) do
+    client_query_results =
+      state.client_query_results
+      |> :gb_trees.to_list()
+      |> List.flatten()
+
+    for {_query_executed_at, from, _result} <- client_query_results do
       GenServer.reply(from, response)
     end
 
@@ -421,7 +426,7 @@ defmodule Craft.Machine do
         {client_query_results, results_ready} = take_gb_tree(state.client_query_results, last_quorum_at)
         state = %{state | client_query_results: client_query_results}
 
-        for {from, result} <- results_ready do
+        for {from, result} <- List.flatten(results_ready) do
           Logger.debug("responding to client query", logger_metadata(trace: {:sending_client_response, %{from: from, result: result}}))
 
           GenServer.reply(from, result)
@@ -610,7 +615,7 @@ defmodule Craft.Machine do
         time(fn ->
           case state.module.handle_query(query, {:quorum, query_time, self(), from}, state.private) do
             {:reply, reply} ->
-              %{state | client_query_results: :gb_trees.enter(query_time, {from, reply}, state.client_query_results)}
+              %{state | client_query_results: put_gb_tree(state.client_query_results, query_time, {from, reply})}
 
             :noreply ->
               %{state | pending_parallel_queries: MapSet.put(state.pending_parallel_queries, from)}
@@ -737,7 +742,7 @@ defmodule Craft.Machine do
          %{
            state
            | pending_parallel_queries: MapSet.delete(state.pending_parallel_queries, query_from),
-             client_query_results: :gb_trees.enter(query_time, {query_from, reply}, state.client_query_results)
+             client_query_results: put_gb_tree(state.client_query_results, query_time, {query_from, reply})
          }}
       end
     else
@@ -860,7 +865,8 @@ defmodule Craft.Machine do
     state = apply_outstanding_entries(state)
 
     query_time = :erlang.monotonic_time(:millisecond)
-    state = %{state | client_query_results: :gb_trees.enter(query_time, {from, {:ok, state.last_applied}}, state.client_query_results)}
+
+    state = %{state | client_query_results: put_gb_tree(state.client_query_results, query_time, {from, {:ok, state.last_applied}})}
 
     {:noreply, state}
   end
@@ -1109,6 +1115,19 @@ defmodule Craft.Machine do
       _ ->
         {tree, results}
     end
+  end
+
+  defp put_gb_tree(tree, key, value) do
+    new_value =
+      case :gb_trees.lookup(key, tree) do
+        {:value, list} ->
+          [value | list]
+
+        :none ->
+          [value]
+      end
+
+    :gb_trees.enter(key, new_value, tree)
   end
 
   defp snapshot_info(index, state) do
