@@ -5,75 +5,94 @@ defmodule Craft.ClockBoundTest do
   alias Craft.GlobalTimestamp.ClockBound
 
   test "happy path" do
-    assert {:ok, %GlobalTimestamp{}} = ClockBound.now(fn -> {:ok, make_binary()} end)
+    binary = make_binary()
+
+    assert {:ok, %GlobalTimestamp{}} = ClockBound.now(fn -> {:ok, binary} end)
   end
 
   test "segment size inconsistency" do
-    assert {:error, :incorrect_segment_size} = ClockBound.now(fn -> {:ok, make_binary(segment_size: 100)} end)
+    binary = make_binary(segment_size: 100)
+
+    assert {:error, :incorrect_segment_size} = ClockBound.now(fn -> {:ok, binary} end)
   end
 
   test "unsupported version" do
-    assert {:error, :incorrect_segment_version} = ClockBound.now(fn -> {:ok, make_binary(version: 3)} end)
+    binary = make_binary(version: 3)
+
+    assert {:error, :incorrect_segment_version} = ClockBound.now(fn -> {:ok, binary} end)
   end
 
   describe "generation number" do
     test "when segment hasn't been initialized yet" do
-      assert {:error, :segment_not_initialized} = ClockBound.now(fn -> {:ok, make_binary(generation: 0)} end)
+      binary = make_binary(generation: 0)
+
+      assert {:error, :segment_not_initialized} = ClockBound.now(fn -> {:ok, binary} end)
     end
 
-    test "when segment is undergoing an update" do
-      assert {:error, :segment_undergoing_write} = ClockBound.now(fn -> {:ok, make_binary(generation: 1)} end)
+    test "when segment is undergoing an update, explicitly marked by odd generation number" do
+      binary = make_binary(generation: 1)
+
+      assert {:error, :segment_undergoing_write} = ClockBound.now(fn -> {:ok, binary} end)
+    end
+
+    test "when segment is undergoing an update, noted by differing generations" do
+      now = ClockBound.monotonic_time()
+
+      before_binary = make_binary(generation: 2, now: now)
+      after_binary = make_binary(generation: 4, now: now)
+
+      Process.put(:should_retry, true)
+      read_fun =
+        fn ->
+          if Process.get(:should_retry) do
+            Process.delete(:should_retry)
+
+            {:ok, before_binary}
+          else
+            {:ok, after_binary}
+          end
+        end
+
+      assert {:error, :segment_undergoing_write} = ClockBound.now(read_fun, 0)
     end
   end
 
   test "clock drift too large" do
-    assert {:error, :max_drift_too_large} = ClockBound.now(fn -> {:ok, make_binary(max_drift: 1_000_000_001)} end)
+    binary = make_binary(max_drift: 1_000_000_001)
+
+    assert {:error, :max_drift_too_large} = ClockBound.now(fn -> {:ok, binary} end)
   end
 
   test "clock not synchronized (free-running, disrupted, etc..)" do
-    assert {:error, :clock_not_synchronized} = ClockBound.now(fn -> {:ok, make_binary(clock_status: 2)} end)
+    binary = make_binary(clock_status: 2)
+
+    assert {:error, :clock_not_synchronized} = ClockBound.now(fn -> {:ok, binary} end)
   end
 
   describe "validity window" do
     test "sample taken before `as_of`" do
       as_of_sec = :erlang.convert_time_unit(ClockBound.monotonic_time(), :nanosecond, :second) + 5
+      binary = make_binary(as_of_sec: as_of_sec, as_of_nsec: 0)
 
-      assert {:error, :segment_expired_or_not_yet_valid} = ClockBound.now(fn -> {:ok, make_binary(as_of_sec: as_of_sec, as_of_nsec: 0)} end)
+      assert {:error, :segment_expired_or_not_yet_valid} = ClockBound.now(fn -> {:ok, binary} end)
     end
 
     test "sample taken after `void_after`" do
       void_after_sec = :erlang.convert_time_unit(ClockBound.monotonic_time(), :nanosecond, :second) - 5
+      binary = make_binary(void_after_sec: void_after_sec, void_after_nsec: 0)
 
-      assert {:error, :segment_expired_or_not_yet_valid} = ClockBound.now(fn -> {:ok, make_binary(void_after_sec: void_after_sec, void_after_nsec: 0)} end)
+      assert {:error, :segment_expired_or_not_yet_valid} = ClockBound.now(fn -> {:ok, binary} end)
     end
   end
 
-  test "retries" do
-    Process.put(:should_retry, true)
-
-    read_fun =
-      fn ->
-        if Process.get(:should_retry) do
-          Process.put(:should_retry, false)
-          send(self(), :retried)
-
-          {:ok, make_binary(generation: 2)}
-        else
-          {:ok, make_binary()}
-        end
-      end
-
-    assert {:ok, _} = ClockBound.now(read_fun, 1)
-
-    assert_receive :retried
-  end
-
   defp make_binary(args \\ []) do
-    as_of = ClockBound.monotonic_time() - :erlang.convert_time_unit(5, :second, :nanosecond)
+    now = args[:now] || ClockBound.monotonic_time()
+
+    as_of = now - :erlang.convert_time_unit(5, :second, :nanosecond)
     as_of_sec = :erlang.convert_time_unit(as_of, :nanosecond, :second)
     as_of_nsec = as_of - as_of_sec * :erlang.convert_time_unit(1, :second, :nanosecond)
 
-    void_after = ClockBound.monotonic_time() + :erlang.convert_time_unit(5, :second, :nanosecond)
+    void_after = now + :erlang.convert_time_unit(5, :second, :nanosecond)
     void_after_sec = :erlang.convert_time_unit(void_after, :nanosecond, :second)
     void_after_nsec = void_after - void_after_sec * :erlang.convert_time_unit(1, :second, :nanosecond)
 
