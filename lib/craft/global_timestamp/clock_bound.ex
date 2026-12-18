@@ -88,8 +88,8 @@ defmodule Craft.GlobalTimestamp.ClockBound do
         # increase the error bound by the maximum drift the clock may have experienced since the clockbound shm was updated
         #
         # max_drift is the number of nanoseconds the clock has drifted per second elapsed
-        duration_sec = :erlang.convert_time_unit(monotonic_before - as_of, :nanosecond, :second)
-        bound = bound + duration_sec * max_drift
+        duration_secs = div(monotonic_after - as_of, 1_000_000_000)
+        bound = bound + duration_secs * max_drift
 
         earliest = DateTime.from_unix!(real - bound, :nanosecond)
         latest = DateTime.from_unix!(real + bound, :nanosecond)
