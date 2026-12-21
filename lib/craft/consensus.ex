@@ -1266,6 +1266,9 @@ defmodule Craft.Consensus do
     if LeaderState.config_change_in_progress?(data) do
       {:keep_state_and_data, [{:reply, from, {:error, :config_change_in_progress}}]}
     else
+      # commit an existing buffer to make sure latest_index is correct, membership changes happen rarely, so it's
+      # fine to pay a little latency on the double-commit
+      data = %{data | persistence: Persistence.commit_buffer(data.persistence)}
       entry_index = Persistence.latest_index(data.persistence) + 1
 
       {reply, data} =
@@ -1295,7 +1298,7 @@ defmodule Craft.Consensus do
           {:keep_state, %{data | persistence: persistence}, [{:reply, from, reply}]}
 
         {:error, _} ->
-          {:keep_state_and_data, [{:reply, from, reply}]}
+          {:keep_state, data, [{:reply, from, reply}]}
       end
     end
   end
