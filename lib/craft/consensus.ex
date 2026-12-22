@@ -428,6 +428,7 @@ defmodule Craft.Consensus do
     Logger.debug("snapshot download succeeded", logger_metadata(data, trace: :snapshot_download_succeeded))
 
     persistence = Persistence.truncate(data.persistence, install_snapshot.log_index, install_snapshot.log_entry)
+    persistence = Persistence.rewind(persistence, install_snapshot.log_index)
 
     :ok = Machine.receive_snapshot(data.name, install_snapshot, snapshot_dir)
 
@@ -435,7 +436,7 @@ defmodule Craft.Consensus do
 
     Message.respond_install_snapshot(install_snapshot, true, data)
 
-    {:next_state, :follower, %{data | persistence: persistence}}
+    {:next_state, :follower, %{data | persistence: persistence, members: install_snapshot.log_entry.members}}
   end
 
   def receiving_snapshot(:cast, {:download_failed, snapshot_dir, reason}, %State{} = data) do
