@@ -26,6 +26,7 @@ defmodule Craft.Consensus do
   alias Craft.Leases
   alias Craft.Log.CommandEntry
   alias Craft.Log.MembershipEntry
+  alias Craft.Log.SnapshotEntry
   alias Craft.Machine
   alias Craft.MemberCache
   alias Craft.Persistence
@@ -564,7 +565,10 @@ defmodule Craft.Consensus do
                   %{data | persistence: Persistence.commit_buffer(data.persistence)}
 
                 _ ->
-                  rewound_entries = Persistence.fetch_from(data.persistence, append_entries.prev_log_index + 1)
+                  rewound_membership_entry? =
+                    data.persistence
+                    |> Persistence.fetch_from(append_entries.prev_log_index + 1)
+                    |> Enum.any?(&match?(%MembershipEntry{}, &1))
 
                   persistence = Persistence.buffer_rewind(data.persistence, append_entries.prev_log_index)
 
@@ -589,21 +593,31 @@ defmodule Craft.Consensus do
                         false
                     end)
 
-                  case new_membership_entry do
-                    %MembershipEntry{members: members} ->
-                      %{data | members: members}
+                  cond do
+                    new_membership_entry ->
+                      %{data | members: new_membership_entry.members}
 
                     # if the entries that we've rewound contained a membership entry, and the incoming entries from the
                     # leader don't include a new membership entry, we need to look back through the log until we find one
                     # to determine the current cluster membership (section 4.1)
-                    nil ->
-                      Enum.find_value(rewound_entries, data, fn
-                        %MembershipEntry{members: members} ->
+                    rewound_membership_entry? ->
+                      entry =
+                        Persistence.reverse_find(data.persistence, fn
+                          %MembershipEntry{} -> true
+                          %SnapshotEntry{} -> true
+                          _ -> false
+                        end)
+
+                      case entry do
+                        %{members: members} ->
                           %{data | members: members}
 
-                        _ ->
-                          false
-                      end)
+                        nil ->
+                          raise "unable to determine membership, suspect log corruption."
+                      end
+
+                    true ->
+                      data
                   end
               end
             else
