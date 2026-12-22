@@ -1011,17 +1011,23 @@ defmodule Craft.Consensus do
     data = LeaderState.handle_append_entries_results(data, results)
 
     data =
-      Enum.reduce(data.members.catching_up_nodes, data, fn node, data ->
-        if Persistence.latest_index(data.persistence) <= Map.get(data.leader_state.match_indices, node) do
-          Logger.info("node #{inspect node} is caught up", logger_metadata(data))
+      with false <- Enum.empty?(data.members.catching_up_nodes),
+           false <- LeaderState.config_change_in_progress?(data),
+           node when not is_nil(node) <-
+             Enum.find(data.members.catching_up_nodes, fn node ->
+               Persistence.latest_index(data.persistence) <= Map.get(data.leader_state.match_indices, node, -1)
+             end) do
+        Logger.info("node #{inspect node} is caught up", logger_metadata(data))
 
-          data = %{data | members: Members.allow_node_to_vote(data.members, node)}
+        data = %{data | members: Members.allow_node_to_vote(data.members, node)}
+        data = %{data | persistence: Persistence.append(data.persistence, MembershipEntry.new(data))}
 
-          %{data | persistence: Persistence.append(data.persistence, MembershipEntry.new(data))}
-        else
-          data
-        end
-      end)
+        MemberCache.leader_update(data)
+
+        data
+      else
+        _ -> data
+      end
 
     # the membership change has committed
     with %MembershipChange{} = membership_change <- data.leader_state.membership_change,
