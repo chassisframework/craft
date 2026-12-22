@@ -39,14 +39,9 @@ defmodule Craft.Consensus.State do
     # if we're restoring state from disk, search the log backwards for group members
     entry =
       Persistence.reverse_find(persistence, fn
-        %MembershipEntry{} ->
-          true
-
-        %SnapshotEntry{} ->
-          true
-
-        _ ->
-          false
+        %MembershipEntry{} -> true
+        %SnapshotEntry{} -> true
+        _ -> false
       end)
 
     members =
@@ -198,7 +193,36 @@ defmodule Craft.Consensus.State do
 
   def snapshot_ready(%__MODULE__{} = state, index, path_or_content) do
     {:ok, %{term: term}} = Persistence.fetch(state.persistence, index)
-    persistence = Persistence.truncate(state.persistence, index, SnapshotEntry.new(state, term, path_or_content))
+
+    # include the members that are correct as of the snapshot index if no membership entries are present after the snapshot point, state.members is correct,
+    # otherwise, we need to look backwards
+    membership_entry =
+      state.persistence
+      |> Persistence.fetch_from(index)
+      |> Enum.find(fn
+        %MembershipEntry{} -> true
+        _ -> false
+      end)
+
+    members =
+      if !membership_entry do
+        state.members
+      else
+        entry =
+          Persistence.reverse_find(state.persistence, index, fn
+            %MembershipEntry{} -> true
+            %SnapshotEntry{} -> true
+            _ -> false
+          end)
+
+        if entry do
+          entry.members
+        else
+          raise "unable to determine membership, suspect log corruption."
+        end
+      end
+
+    persistence = Persistence.truncate(state.persistence, index, SnapshotEntry.new(state, members, term, path_or_content))
 
     state =
       if state.leader_state do

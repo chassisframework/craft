@@ -148,8 +148,10 @@ defmodule Craft.Persistence.MapPersistence do
   end
 
   @impl true
-  def reverse_find(%__MODULE__{} = state, fun) do
-    index = Enum.find(latest_index(state)..state.earliest_index//-1, fn index -> fun.(state.entries[index]) end)
+  def reverse_find(%__MODULE__{} = state, starting_index, fun) do
+    starting_index = starting_index || latest_index(state)
+
+    index = Enum.find(starting_index..state.earliest_index//-1, fn index -> fun.(state.entries[index]) end)
 
     if index do
       state.entries[index]

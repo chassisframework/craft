@@ -208,9 +208,9 @@ defmodule Craft.Persistence.RocksDBPersistence do
   end
 
   @impl true
-  def reverse_find(%__MODULE__{} = state, fun) do
+  def reverse_find(%__MODULE__{} = state, starting_index, fun) do
     {:ok, iterator} = :rocksdb.iterator(state.db, state.log_cf, [])
-    do_reverse_find(iterator, state.latest_index, fun)
+    do_reverse_find(iterator, starting_index || state.latest_index, fun)
   end
 
   defp do_reverse_find(iterator, index, fun) do

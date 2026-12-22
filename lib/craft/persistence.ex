@@ -33,7 +33,7 @@ defmodule Craft.Persistence do
   @callback append(any(), [entry()]) :: any()
   @callback rewind(any(), index :: integer()) :: any() # remove all long entries after index
   @callback truncate(any(), index :: integer(), SnapshotEntry.t()) :: any() # atomically remove log entries up to and including `index` and replace with SnapshotEntry
-  @callback reverse_find(any(), fun()) :: entry() | nil
+  @callback reverse_find(any(), starting_index :: integer(), fun()) :: entry() | nil
   @callback reduce_while(any(), any(), fun()) :: any()
   @callback put_metadata(any(), struct()) :: any()
   @callback fetch_metadata(any()) :: {:ok, binary()} | :error
@@ -217,9 +217,9 @@ defmodule Craft.Persistence do
     %{})
   end
 
-  def reverse_find(%__MODULE__{module: module, private: private}, fun) do
+  def reverse_find(%__MODULE__{module: module, private: private}, starting_index \\ nil, fun) do
     time(fn ->
-      module.reverse_find(private, fun)
+      module.reverse_find(private, starting_index, fun)
     end,
     [:craft, :persistence, :reverse_find],
     %{})

@@ -48,7 +48,7 @@ defmodule Craft.Persistence.GenServerPersistence do
   @impl Persistence
   def truncate(pid, index, snapshot_entry), do: GenServer.call(pid, {:truncate, index, snapshot_entry})
   @impl Persistence
-  def reverse_find(pid, fun), do: GenServer.call(pid, {:reverse_find, fun})
+  def reverse_find(pid, starting_index, fun), do: GenServer.call(pid, {:reverse_find, starting_index, fun})
   @impl Persistence
   def reduce_while(pid, acc, fun), do: GenServer.call(pid, {:reduce_while, acc, fun})
   @impl Persistence
@@ -109,7 +109,7 @@ defmodule Craft.Persistence.GenServerPersistence do
   def handle_call({:append, entry}, _from, state), do: {:reply, self(), MapPersistence.append(state, entry)}
   def handle_call({:rewind, index}, _from, state), do: {:reply, self(), MapPersistence.rewind(state, index)}
   def handle_call({:truncate, index, snapshot_entry}, _from, state), do: {:reply, self(), MapPersistence.truncate(state, index, snapshot_entry)}
-  def handle_call({:reverse_find, fun}, _from, state), do: {:reply, MapPersistence.reverse_find(state, fun), state}
+  def handle_call({:reverse_find, starting_index, fun}, _from, state), do: {:reply, MapPersistence.reverse_find(state, starting_index, fun), state}
   def handle_call({:reduce_while, acc, fun}, _from, state), do: {:reply, MapPersistence.reduce_while(state, acc, fun), state}
   def handle_call(:length, _from, state), do: {:reply, MapPersistence.length(state), state}
   def handle_call({:put_metadata, metadata}, _from, state), do: {:reply, self(), MapPersistence.put_metadata(state, metadata)}

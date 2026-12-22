@@ -188,13 +188,17 @@ defmodule Craft.Persistence.ETSPersistence do
   end
 
   @impl true
-  def reverse_find(%__MODULE__{} = state, fun) do
-    case :ets.last(state.table) do
-      :"$end_of_table" ->
-        nil
+  def reverse_find(%__MODULE__{} = state, starting_index, fun) do
+    if starting_index do
+      do_reverse_find(state.table, starting_index, fun)
+    else
+      case :ets.last(state.table) do
+        :"$end_of_table" ->
+          nil
 
-      index ->
-        do_reverse_find(state.table, index, fun)
+        index ->
+          do_reverse_find(state.table, index, fun)
+      end
     end
   end
 

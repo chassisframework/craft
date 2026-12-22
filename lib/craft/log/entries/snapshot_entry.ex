@@ -7,11 +7,11 @@ defmodule Craft.Log.SnapshotEntry do
     :machine_private # contains private machine state for log-stored snapshot, nil otherwise
   ]
 
-  def new(%State{} = state, term, path_or_content) do
+  def new(%State{} = state, members, term, path_or_content) do
     entry =
       %__MODULE__{
         term: term,
-        members: state.members
+        members: members
       }
 
     if state.machine.__craft_mutable__() do
